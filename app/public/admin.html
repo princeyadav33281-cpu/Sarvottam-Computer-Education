@@ -1,0 +1,54 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Director's Control Panel</title>
+<style>body{margin:0;font:16px system-ui,sans-serif;color:#17233c}header{background:#0b2e6f;color:#fff;padding:14px;border-bottom:5px solid #ffe21a}main{padding:14px;max-width:760px;margin:auto}input,select,textarea,button{font:inherit;padding:10px;border:1px solid #8ba3c4;border-radius:6px;box-sizing:border-box;width:100%;margin:4px 0}button{background:#0878c9;color:#fff;border:0;width:auto;margin-right:6px}.card{border-left:5px solid #d81f2a;background:#eef5fd;padding:10px;margin:10px 0;overflow-wrap:anywhere}#msg{color:#d81f2a}</style></head>
+<body><header><b>Sarvottam Computer Education</b><br>Director's Control Panel</header><main>
+<form id="login"><input name="username" placeholder="Username" autocomplete="username" required><input name="password" type="password" placeholder="Password" autocomplete="current-password" required><button>Login</button></form>
+<div id="app" hidden><nav></nav><p><a href="/admin-settings.html">Website settings</a> · <a href="/">Website</a> · <a href="/payments">Payments</a></p><p id="stats"></p><form id="edit"></form><input id="search" type="search" placeholder="Search"><div id="list"></div></div><p id="msg" role="alert"></p></main>
+<script>
+const FIELDS = { admissions: ['name', 'mobile', 'course', 'status'], students: ['reg_no', 'name', 'mobile', 'course', 'status', 'total_fee', 'password'], fees: ['reg_no', 'amount', 'date', 'note'], attendance: ['reg_no', 'date', 'status'], results: ['reg_no', 'exam', 'subject', 'theory', 'practical', 'max_marks', 'grade', 'outcome'], certificates: ['cert_no', 'reg_no', 'duration', 'issue_date'], tickets: ['ticket_no', 'name', 'mobile', 'type', 'message', 'status', 'reply'], reviews: ['name', 'course', 'rating', 'text', 'status'], notices: ['title', 'text', 'category', 'date'] };
+const CHOICES = { admissions: ['Pending', 'Approved', 'Rejected'], students: ['Active', 'Inactive'], attendance: ['Present', 'Absent', 'Leave'], category: ['Admission', 'Examination', 'Result', 'Holiday', 'Course', 'Important'] };
+const $ = s => document.querySelector(s);
+const make = (p, tag, text = '') => { const n = p.appendChild(document.createElement(tag)); n.textContent = text; return n; };
+let token = '', tab = 'admissions', rows = [], editing = null;
+async function api(path, method = 'GET', body) {
+  $('#msg').textContent = 'Loading...';
+  const res = await fetch(path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: body && JSON.stringify(body) });
+  const data = res.status === 204 ? null : await res.json();
+  if (!res.ok) throw new Error(data.error);
+  $('#msg').textContent = ''; return data;
+}
+const fail = e => { $('#msg').textContent = e.message; };
+function form(row) {
+  editing = row; const f = $('#edit'); f.textContent = '';
+  make(f, 'h3', (row ? 'Edit ' : 'Add ') + tab);
+  FIELDS[tab].forEach(k => {
+    const list = k === 'status' ? ({ tickets: ['Open', 'Closed'], reviews: ['Pending', 'Approved', 'Rejected'] }[tab] || CHOICES[tab]) : CHOICES[k];
+    const i = make(f, list ? 'select' : 'input'); i.name = k; i.setAttribute('aria-label', k);
+    if (list) list.forEach(v => make(i, 'option', v)); else { i.placeholder = k; if (k.endsWith('date')) i.type = 'date'; if (k === 'password') { i.type = 'password'; i.autocomplete = 'new-password'; i.placeholder = 'new student password (blank = no change)'; } }
+    if (row) i.value = row[k] ?? '';
+  });
+  make(f, 'button', 'Save');
+}
+function draw() {
+  const q = $('#search').value.toLowerCase(), box = $('#list'); box.textContent = '';
+  $('#stats').textContent = `Total ${tab}: ${rows.length}`;
+  rows.filter(r => JSON.stringify(r).toLowerCase().includes(q)).forEach(r => {
+    const c = make(box, 'div'); c.className = 'card';
+    FIELDS[tab].filter(k => k !== 'password').forEach(k => make(c, 'div', k + ': ' + (r[k] ?? '')));
+    if (r.data) { const d = make(c, 'details'); make(d, 'summary', 'Full form'); Object.entries(r.data).forEach(([k, v]) => make(d, 'div', k + ': ' + v)); }
+    make(c, 'button', 'Edit').onclick = () => { form(r); scrollTo(0, 0); };
+    if (tab === 'notices') make(c, 'button', 'Delete').onclick = () => { if (confirm('Delete this notice?')) api('/api/admin/notices/' + r.id, 'DELETE').then(load).catch(fail); };
+  });
+}
+async function load() { rows = await api('/api/admin/' + tab); form(null); draw(); }
+Object.keys(FIELDS).forEach(t => { make($('nav'), 'button', t).onclick = () => { tab = t; $('#search').value = ''; load().catch(fail); }; });
+make($('nav'), 'button', 'Logout').onclick = () => location.reload();
+$('#search').oninput = draw;
+$('#login').onsubmit = async e => {
+  e.preventDefault();
+  try { token = (await api('/api/auth/login', 'POST', Object.fromEntries(new FormData(e.target)))).token; await load(); e.target.reset(); e.target.hidden = true; $('#app').hidden = false; } catch (err) { fail(err); }
+};
+$('#edit').onsubmit = async e => {
+  e.preventDefault();
+  try { await api('/api/admin/' + tab + (editing ? '/' + editing.id : ''), editing ? 'PUT' : 'POST', Object.fromEntries(new FormData(e.target))); await load(); } catch (err) { fail(err); }
+};
+</script></body></html>
