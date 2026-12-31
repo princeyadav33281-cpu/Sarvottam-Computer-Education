@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Student Portal | Sarvottam Computer Education</title>
+<style>body{margin:0;font:16px system-ui,sans-serif;color:#17233c}header{background:#0b2e6f;color:#fff;padding:14px;border-bottom:5px solid #ffe21a}main{padding:14px;max-width:700px;margin:auto}input,button{font:inherit;padding:10px;border:1px solid #8ba3c4;border-radius:6px;box-sizing:border-box;width:100%;margin:4px 0}button{background:#0878c9;color:#fff;border:0}p.row{border-left:5px solid #d81f2a;background:#eef5fd;padding:8px;overflow-wrap:anywhere}</style></head>
+<body><header><b>Sarvottam Computer Education</b><br>Student Portal</header><main>
+<form id="login"><input name="reg_no" placeholder="Registration number" required><input name="password" type="password" placeholder="Password" required><button>Login</button></form><div id="view"></div><p id="msg" role="alert"></p></main>
+<script>
+const $ = s => document.querySelector(s);
+const add = (tag, text) => { const n = $('#view').appendChild(document.createElement(tag)); n.textContent = text; if (tag === 'p') n.className = 'row'; return n; };
+async function api(path, options) { const res = await fetch(path, options); const data = await res.json(); if (!res.ok) throw new Error(data.error); return data; }
+$('#login').onsubmit = async e => {
+  e.preventDefault(); $('#msg').textContent = 'Loading...';
+  try {
+    const { token } = await api('/api/student/login', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+    const d = await api('/api/student/me', { headers: { Authorization: 'Bearer ' + token } });
+    e.target.reset(); e.target.hidden = true; $('#msg').textContent = '';
+    add('h2', d.student.name); add('p', `${d.student.reg_no} • ${d.student.course}`);
+    const paid = d.fees.reduce((n, f) => n + f.amount, 0), total = d.student.total_fee;
+    add('h3', 'Fees'); add('p', total == null ? `Paid: ₹${paid}` : `Total: ₹${total} • Paid: ₹${paid} • Remaining: ₹${total - paid}`);
+    d.fees.forEach(f => add('p', `${f.date}: ₹${f.amount} ${f.note || ''}`));
+    const present = d.attendance.filter(a => a.status === 'Present').length;
+    add('h3', 'Attendance'); add('p', d.attendance.length ? `${present} of ${d.attendance.length} days (${Math.round(present / d.attendance.length * 100)}%)` : 'No records yet.');
+    d.attendance.slice(0, 31).forEach(a => add('p', `${a.date}: ${a.status}`));
+    add('h3', 'Results'); if (!d.results.length) add('p', 'No results yet.');
+    d.results.forEach(r => add('p', `${r.exam} • ${r.subject}: ${(r.theory || 0) + (r.practical || 0)} / ${r.max_marks}`));
+    add('button', 'Logout').onclick = () => location.reload();
+  } catch (err) { $('#msg').textContent = err.message; }
+};
+</script></body></html>
